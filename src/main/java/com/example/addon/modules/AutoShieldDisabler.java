@@ -12,7 +12,6 @@ import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.utils.player.FindItemResult;
 import meteordevelopment.meteorclient.utils.player.InvUtils;
 import meteordevelopment.orbit.EventHandler;
-import net.minecraft.network.protocol.game.ServerboundSwingPacket;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
@@ -112,9 +111,6 @@ public class AutoShieldDisabler extends Module {
         if (!holdingAxe) InvUtils.swap(axe.slot(), swapBack.get());
 
         mc.gameMode.attack(mc.player, target);
-        if (mc.getConnection() != null) {
-            mc.getConnection().send(new ServerboundSwingPacket(InteractionHand.MAIN_HAND));
-        }
 
         if (!holdingAxe && swapBack.get()) InvUtils.swapBack();
 

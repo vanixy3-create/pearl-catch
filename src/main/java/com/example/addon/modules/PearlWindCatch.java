@@ -15,7 +15,6 @@ import meteordevelopment.orbit.EventHandler;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
@@ -177,11 +176,12 @@ public class PearlWindCatch extends Module {
 
     private Entity findPearl() {
         Entity best = null;
-        for (Entity e : mc.level.entitiesForRendering()) {
-            if (e.getType() == EntityType.ENDER_PEARL && e.isAlive()
-                && e instanceof Projectile projectile && projectile.getOwner() == mc.player) {
-                if (best == null || e.tickCount < best.tickCount) best = e;
-            }
+        var pearls = mc.level.getEntities(EntityType.ENDER_PEARL,
+            mc.player.getBoundingBox().inflate(128), e -> true);
+
+        for (var e : pearls) {
+            if (!e.isAlive() || e.getOwner() != mc.player) continue;
+            if (best == null || e.tickCount < best.tickCount) best = e;
         }
         return best;
     }
