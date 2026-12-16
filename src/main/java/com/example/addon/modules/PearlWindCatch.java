@@ -12,22 +12,22 @@ import meteordevelopment.meteorclient.utils.player.FindItemResult;
 import meteordevelopment.meteorclient.utils.player.InvUtils;
 import meteordevelopment.meteorclient.utils.player.Rotations;
 import meteordevelopment.orbit.EventHandler;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.projectile.thrown.EnderPearlEntity;
-import net.minecraft.item.Item;
-import net.minecraft.item.Items;
-import net.minecraft.util.Hand;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Modülün tuşuna basınca:
  *  1) hotbar'daki ender pearl'ü havaya atar,
- *  2) kısa bir süre sonra wind charge'ı pearl'e nişanlayıp atar (pearl'e çarpar),
+ *  2) kısa bir süre sonra wind charge'ı pearl'e nişanlayıp atar,
  *  3) kendini kapatır.
  *
- * İki modül olarak kaydedilir:
- *  - auto-pearl-catch      -> bakış yönüne atar
- *  - diagonal-pearl-catch  -> bakış yönünden yana doğru çapraz açıyla atar
+ * auto-pearl-catch      -> bakış yönüne atar
+ * diagonal-pearl-catch  -> bakış yönünden yana doğru çapraz açıyla atar
  */
 public class PearlWindCatch extends Module {
     private enum Stage { THROW, WAIT, WIND }
@@ -47,7 +47,7 @@ public class PearlWindCatch extends Module {
 
     private final Setting<Double> lead = sgGeneral.add(new DoubleSetting.Builder()
         .name("lead-ticks")
-        .description("Pearl'ün hareketini öngörüp ne kadar önünü nişanlasın (tick).")
+        .description("Pearl'ün önünü ne kadar nişanlasın (tick).")
         .defaultValue(1.5)
         .min(0)
         .sliderMax(6)
@@ -119,12 +119,12 @@ public class PearlWindCatch extends Module {
 
     @EventHandler
     private void onTick(TickEvent.Pre event) {
-        if (mc.player == null || mc.world == null || mc.interactionManager == null || stage == null) return;
+        if (mc.player == null || mc.level == null || mc.gameMode == null || stage == null) return;
 
         switch (stage) {
             case THROW -> {
-                double yaw = mc.player.getYaw();
-                double pitch = mc.player.getPitch();
+                double yaw = mc.player.getYRot();
+                double pitch = mc.player.getXRot();
 
                 if (diagonal) {
                     yaw += right.get() ? diagonalYaw.get() : -diagonalYaw.get();
@@ -138,10 +138,9 @@ public class PearlWindCatch extends Module {
 
             case WAIT -> {
                 timer++;
-                EnderPearlEntity pearl = findPearl();
+                Entity pearl = findPearl();
 
                 if (pearl == null) {
-                    // 20 tick içinde pearl spawn olmadıysa iptal et
                     if (timer > 20) {
                         error("Pearl bulunamadı, iptal edildi.");
                         toggle();
@@ -153,14 +152,14 @@ public class PearlWindCatch extends Module {
             }
 
             case WIND -> {
-                EnderPearlEntity pearl = findPearl();
+                Entity pearl = findPearl();
                 if (pearl == null) {
                     toggle();
                     return;
                 }
 
-                Vec3d aim = pearl.getBoundingBox().getCenter()
-                    .add(pearl.getVelocity().multiply(lead.get()));
+                Vec3 aim = pearl.getBoundingBox().getCenter()
+                    .add(pearl.getDeltaMovement().scale(lead.get()));
 
                 Rotations.rotate(Rotations.getYaw(aim), Rotations.getPitch(aim), 100,
                     () -> useItem(Items.WIND_CHARGE));
@@ -176,25 +175,26 @@ public class PearlWindCatch extends Module {
         timer = 0;
     }
 
-    private EnderPearlEntity findPearl() {
-        EnderPearlEntity best = null;
-        for (Entity e : mc.world.getEntities()) {
-            if (e instanceof EnderPearlEntity pearl && pearl.isAlive() && pearl.getOwner() == mc.player) {
-                if (best == null || pearl.age < best.age) best = pearl;
+    private Entity findPearl() {
+        Entity best = null;
+        for (Entity e : mc.level.entitiesForRendering()) {
+            if (e.getType() == EntityType.ENDER_PEARL && e.isAlive()
+                && e instanceof Projectile projectile && projectile.getOwner() == mc.player) {
+                if (best == null || e.tickCount < best.tickCount) best = e;
             }
         }
         return best;
     }
 
     private void useItem(Item item) {
-        if (mc.player == null || mc.interactionManager == null) return;
+        if (mc.player == null || mc.gameMode == null) return;
 
         FindItemResult result = InvUtils.findInHotbar(item);
         if (!result.found()) return;
 
         InvUtils.swap(result.slot(), true);
-        mc.interactionManager.interactItem(mc.player, Hand.MAIN_HAND);
-        mc.player.swingHand(Hand.MAIN_HAND);
+        mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND);
+        mc.player.swing(InteractionHand.MAIN_HAND);
         InvUtils.swapBack();
     }
 }

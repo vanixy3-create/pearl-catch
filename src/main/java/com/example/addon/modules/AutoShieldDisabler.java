@@ -12,11 +12,11 @@ import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.utils.player.FindItemResult;
 import meteordevelopment.meteorclient.utils.player.InvUtils;
 import meteordevelopment.orbit.EventHandler;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.tag.ItemTags;
-import net.minecraft.util.Hand;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.HashMap;
 import java.util.Iterator;
@@ -41,7 +41,7 @@ public class AutoShieldDisabler extends Module {
 
     private final Setting<Boolean> onlyFacing = sgGeneral.add(new BoolSetting.Builder()
         .name("only-facing")
-        .description("Sadece kalkanı sana dönük olan oyunculara vurur (kalkan sadece öne karşı çalışır).")
+        .description("Sadece kalkanı sana dönük olan oyunculara vurur.")
         .defaultValue(true)
         .build()
     );
@@ -55,7 +55,7 @@ public class AutoShieldDisabler extends Module {
 
     private final Setting<Boolean> waitCooldown = sgGeneral.add(new BoolSetting.Builder()
         .name("wait-cooldown")
-        .description("Balta soğuması dolana kadar bekler (tam hasar/etki için).")
+        .description("Balta soğuması dolana kadar bekler.")
         .defaultValue(true)
         .build()
     );
@@ -69,7 +69,7 @@ public class AutoShieldDisabler extends Module {
 
     private final Setting<Integer> retryDelay = sgGeneral.add(new IntSetting.Builder()
         .name("retry-delay")
-        .description("Aynı oyuncuya tekrar vurmadan önce beklenecek tick (kalkan 100 tick kapalı kalır).")
+        .description("Aynı oyuncuya tekrar vurmadan önce beklenecek tick.")
         .defaultValue(100)
         .min(0)
         .sliderMax(120)
@@ -90,9 +90,8 @@ public class AutoShieldDisabler extends Module {
 
     @EventHandler
     private void onTick(TickEvent.Pre event) {
-        if (mc.player == null || mc.world == null || mc.interactionManager == null) return;
+        if (mc.player == null || mc.level == null || mc.gameMode == null) return;
 
-        // Cooldown sayaçlarını düşür
         Iterator<Map.Entry<UUID, Integer>> it = cooldowns.entrySet().iterator();
         while (it.hasNext()) {
             Map.Entry<UUID, Integer> e = it.next();
@@ -100,34 +99,33 @@ public class AutoShieldDisabler extends Module {
             if (e.getValue() <= 0) it.remove();
         }
 
-        if (waitCooldown.get() && mc.player.getAttackCooldownProgress(0.5f) < 0.95f) return;
+        if (waitCooldown.get() && mc.player.getAttackStrengthScale(0.5f) < 0.95f) return;
 
-        PlayerEntity target = findTarget();
+        Player target = findTarget();
         if (target == null) return;
 
         FindItemResult axe = InvUtils.findInHotbar(stack -> isAxe(stack));
         if (!axe.found()) return;
 
-        // Balta zaten elimizdeyse geçmeye gerek yok
-        boolean holdingAxe = isAxe(mc.player.getMainHandStack());
+        boolean holdingAxe = isAxe(mc.player.getMainHandItem());
         if (!holdingAxe) InvUtils.swap(axe.slot(), swapBack.get());
 
-        mc.interactionManager.attackEntity(mc.player, target);
-        mc.player.swingHand(Hand.MAIN_HAND);
+        mc.gameMode.attack(mc.player, target);
+        mc.player.swing(InteractionHand.MAIN_HAND);
 
         if (!holdingAxe && swapBack.get()) InvUtils.swapBack();
 
-        cooldowns.put(target.getUuid(), retryDelay.get());
+        cooldowns.put(target.getUUID(), retryDelay.get());
     }
 
-    private PlayerEntity findTarget() {
-        PlayerEntity best = null;
+    private Player findTarget() {
+        Player best = null;
         double bestDist = Double.MAX_VALUE;
 
-        for (PlayerEntity player : mc.world.getPlayers()) {
+        for (Player player : mc.level.players()) {
             if (player == mc.player || !player.isAlive() || player.isSpectator()) continue;
             if (ignoreFriends.get() && Friends.get().isFriend(player)) continue;
-            if (cooldowns.containsKey(player.getUuid())) continue;
+            if (cooldowns.containsKey(player.getUUID())) continue;
             if (!player.isBlocking()) continue;
 
             double dist = mc.player.distanceTo(player);
@@ -143,14 +141,14 @@ public class AutoShieldDisabler extends Module {
         return best;
     }
 
-    /** Hedefin bakış yönü bize doğruysa kalkan bizim vuruşumuzu karşılar. */
-    private boolean isShieldFacingMe(PlayerEntity target) {
-        Vec3d look = target.getRotationVec(1.0f).normalize();
-        Vec3d toMe = mc.player.getEntityPos().subtract(target.getEntityPos()).normalize();
-        return look.dotProduct(toMe) > 0; // ~180° ön yarım küre
+    /** Hedefin bakış yönü bize doğruysa kalkan vuruşumuzu karşılar. */
+    private boolean isShieldFacingMe(Player target) {
+        Vec3 look = target.getViewVector(1.0f).normalize();
+        Vec3 toMe = mc.player.position().subtract(target.position()).normalize();
+        return look.dot(toMe) > 0;
     }
 
     private boolean isAxe(ItemStack stack) {
-        return stack.isIn(ItemTags.AXES);
+        return stack.is(ItemTags.AXES);
     }
 }
