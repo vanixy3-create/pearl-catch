@@ -194,7 +194,6 @@ public class PearlWindCatch extends Module {
 
         InvUtils.swap(result.slot(), true);
         mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND);
-        mc.player.swing(InteractionHand.MAIN_HAND);
         InvUtils.swapBack();
     }
 }
