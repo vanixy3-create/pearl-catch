@@ -31,7 +31,7 @@ import net.minecraft.world.phys.Vec3;
 public class PearlWindCatch extends Module {
     private enum Stage { THROW, WAIT, WIND }
 
-    private final boolean diagonal;
+    private boolean diagonal;
 
     private final SettingGroup sgGeneral = settings.getDefaultGroup();
 
